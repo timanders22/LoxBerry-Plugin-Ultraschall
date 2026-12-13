@@ -1084,7 +1084,7 @@ $us_bs_i = function ($s) { return '<i>' . us_e($s) . '</i>'; };
 <?php echo us_t('TEXT.IM_REITER'); ?> <i><?php echo us_t('REITER.EINSTELLUNGEN'); ?></i><?php echo us_t('TEXT.DANN_IM_REITER'); ?> <i><?php echo us_t('REITER.TEST'); ?></i> <?php echo us_t('TEXT.MIT'); ?> <i><?php echo us_t('TEXT.JETZT_MESSEN'); ?></i> <?php echo us_t('TEXT.PRFEN_OB_EIN_PLAUSIBLER_WERT_HERAU'); ?></div>
 <div class="sm-step"><b><?php echo us_t('TEXT.SCHRITT_2_ABO_IM_MQTT_GATEWAY_EINT'); ?></b><br><br>
 <?php $us_gw2 = us_mqtt_gateway_info(); if ($us_gw2 !== null && !$us_gw2['autostart']) { ?><div class="sm-alert sm-warn"><b>MQTT:</b> <?php echo us_t('TEXT.W_AUTOSTART'); ?></div><?php } ?>
-<b><?php echo us_abo_text(); ?></b> <?php echo us_t('TEXT.EINZUTRAGEN_UNTER'); ?>
+<b><?php echo us_abo_text(); ?></b> <?php echo us_t('TEXT.EINZUTRAGEN_UNTER'); ?>&#32;
 <i><?php echo us_t('TEXT.SYSTEM_EINSTELLUNGEN_MQTT_GATEWAY_'); ?></i>:
 <div class="sm-mono" style="background:#f4f4f4;border:1px solid #ccc;padding:8px;margin-top:6px;"><?= us_e($us_praefix) ?>/#</div>
 <div class="sm-small" style="margin-top:8px;"><?php printf(us_t('LOX.V2_HAKENLISTE'), count($us_haken)); ?></div>
@@ -1290,7 +1290,7 @@ $us_ep_an = us_eingabe('endpunkt_ein', us_cfg($us_cfg, 'endpunkt_ein', '0')) ===
     <td><span class="sm-mono">http://<?= us_e($us_host) . us_e(us_endpunkt_pfad('status', $us_tok)) ?>&amp;selftest=1</span></td></tr>
 </table>
 </div>
-<div class="sm-small"><?php echo us_t('LOX.ZEILE_BEISPIEL'); ?>
+<div class="sm-small"><?php echo us_t('LOX.ZEILE_BEISPIEL'); ?>&#32;
 <span class="sm-mono"><?= us_e(us_zeile_beispiel()) ?></span></div>
 
 <h2><?php echo us_t('LOX.H_BEFEHLE'); ?></h2>

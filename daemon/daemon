@@ -77,7 +77,7 @@ us_melden() {
 # Installation (dort steht enabled=0) und der Zustand mitten in einer
 # Aktualisierung, nachdem purge_installation config/plugins/<ordner>
 # abgeraeumt hat. Ein Start mit der Vorgabe-Konfiguration waere in beiden
-# Faellen falsch. Ein Schutz faellt geschlossen aus (CLAUDE.md, Abschnitt 4).
+# Faellen falsch. Ein Schutz faellt geschlossen aus (Hausregeln, Abschnitt 4).
 if [ ! -r "$cfgdatei" ]; then
     us_melden "Start uebersprungen: $cfgdatei ist nicht lesbar."
     exit 0
@@ -235,7 +235,7 @@ su loxberry -s /bin/bash -c "nohup $dienst > $startlog 2>&1 &" 9<&- >/dev/null 2
 # gelungenen Start gemeldet, und ein Dienst unter einem anderen Benutzer
 # galt ihr als nicht vorhanden. Der Wortlaut der alten Zeile steht in
 # README.md, nicht hier: ein Kommentar darf nicht die Zeichenfolge
-# enthalten, nach der ein Pruefwerkzeug sucht (CLAUDE.md, Abschnitt 6).
+# enthalten, nach der ein Pruefwerkzeug sucht (Hausregeln, Abschnitt 6).
 sleep 2
 if [ -n "$(us_dienste_finden)" ]; then
     [ -x /usr/bin/logger ] && /usr/bin/logger \

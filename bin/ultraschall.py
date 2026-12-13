@@ -200,7 +200,7 @@ def mqtt_angemeldet(client, userdata, flags, rc, properties=None):
     nichts. Bis 1.2.5 schrieb der Dienst daraufhin "MQTT verbunden mit ..."
     und veroeffentlichte ins Leere; die Ablehnung kam asynchron danach und
     wurde von niemandem gelesen. Das ist der Unterschied zwischen
-    "erreichbar" und "angemeldet" (CLAUDE.md, Abschnitt 2): der Broker LIEF,
+    "erreichbar" und "angemeldet" (Hausregeln, Abschnitt 2): der Broker LIEF,
     er wies nur ab.
 
     Die Aufrufform ist die von paho 2 (reason_code, properties); paho 1 ruft
