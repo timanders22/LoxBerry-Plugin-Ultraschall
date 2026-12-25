@@ -30,6 +30,8 @@
  * Kompatibel mit PHP 7.4 und PHP 8.x (LoxBerry 3.x/4.x).
  */
 
+require_once __DIR__ . '/eingaben.php';
+eingaben_pruefen();
 error_reporting(E_ALL & ~E_DEPRECATED & ~E_NOTICE);
 ini_set('display_errors', '0');
 

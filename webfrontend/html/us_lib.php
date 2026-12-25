@@ -2,6 +2,7 @@
 require_once __DIR__ . '/sprachausgabe.php';     // Stamm, fuer die Vorgaben der Sprachansagen schon beim ersten Lesen der Konfiguration
 require_once __DIR__ . '/meldung.php';     // Statusmeldungen an SignalBot (seit 1.2.33)
 require_once __DIR__ . '/sicherung.php';     // gemeinsames Sicherungsmodul (seit 1.2.27): Einstellungen sichern und zurueckspielen
+require_once __DIR__ . '/schaubild.php';
 require_once __DIR__ . '/haus_bereiche.php';     // gemeinsame Bereiche unter haus/ (seit 1.2.33, Regeln/07)
 /**
  * Ultraschall Entfernung - gemeinsame Hilfsfunktionen
@@ -2134,13 +2135,24 @@ function us_ansage_block_schreiben(array $cfg)
 /** Die Schluessel der Sprachansagen in der Hauptkonfiguration. */
 function us_ansage_schluessel()
 {
-    return array('tts', 'ansage_regeln', 'ansage_haken', 'meldung', 'ansage_token_herkunft', 'ansage_aus_datei');
+    return array('tts', 'ansage_regeln', 'ansage_haken', 'meldung', 'schaubild', 'ansage_token_herkunft', 'ansage_aus_datei');
 }
 
 /** Die Vorgaben: nie gesetzt = ab Werk EIN. Ein gespeicherter Block bleibt, auch 'aus'. */
 function us_ansage_vorgaben()
 {
-    return array('tts' => ansage_werk_block(), 'ansage_regeln' => ansage_regeln_vorgaben(), 'ansage_haken' => array('ausfall' => 1), 'meldung' => meld_vorgaben(us_meld_haken_vorgabe(), us_meld_haken_vorgabe()), 'ansage_token_herkunft' => array(), 'ansage_aus_datei' => 0);
+    return array('tts' => ansage_werk_block(), 'ansage_regeln' => ansage_regeln_vorgaben(), 'ansage_haken' => array('ausfall' => 1), 'meldung' => meld_vorgaben(us_meld_haken_vorgabe(), us_meld_haken_vorgabe()), 'schaubild' => schaubild_vorgaben(), 'ansage_token_herkunft' => array(), 'ansage_aus_datei' => 0);
+}
+
+/** Der Satz, warum ein Schluessel der Sprachansagen nicht gilt (nie ein Wert); ohne Kennung des Moduls der allgemeine Satz. */
+function us_ansage_warum($k, $w)
+{
+    $g = '';
+    if ($k === 'tts' && is_array($w)) { ansage_wert_pruefen(ansage_sicherung_bereinigen($w), $g, us_ansage_modi()); }
+    if ($k === 'ansage_regeln' && is_array($w)) { ansage_regeln_wert($w, $g); }
+    if ($g === '') { return us_t('ANSAGEPLUGIN.M_FEHL'); }
+    $t = ansage_kennung_text($g, us_ansage_k());
+    return strpos($t, $k . '.') === 0 ? $t : $k . ': ' . $t;
 }
 
 /** Wertpruefung fuer die Sprachansagen: null = nicht meine Schluessel, sonst tauglich ja/nein. */
@@ -2148,6 +2160,7 @@ function us_ansage_wert($k, $w)
 {
     if (!in_array((string) $k, us_ansage_schluessel(), true)) { return null; }
     if ((string) $k === 'meldung') { return !meld_block_pruefen($w, us_ansage_anlaesse()); }     // 1.2.33
+    if ((string) $k === 'schaubild') { return schaubild_block_ok($w); }
     $g = '';
     switch ((string) $k) {
         case 'tts':
@@ -2624,7 +2637,7 @@ function us_sicherung_beschreibung()
                           * sie abgewiesen. Gemessen am Block der DATEI, denn Regel 3 des Moduls setzt ein leeres
                           * Feld vorher auf den geltenden Wert. */
                          if (ansage_sicherung_mangel($roh) || us_ansage_wert('tts', ansage_sicherung_bereinigen($w)) !== true) {
-                             return 'tts: ' . us_t('ANSAGEPLUGIN.M_FEHL');
+                             return us_e(us_ansage_warum('tts', $w));
                          }
                          return '';
                      },
@@ -2635,6 +2648,7 @@ function us_sicherung_beschreibung()
         'ansage_regeln' => sicherung_block(array_keys(ansage_regeln_vorgaben())),
         'ansage_haken' => sicherung_block(array_keys(us_ansage_anlaesse())),
         'meldung'      => meld_sicherung_knoten(us_ansage_anlaesse(), us_meld_k()),     // 1.2.33
+        'schaubild'    => schaubild_sicherung_knoten(array('t' => 'us_t')),
     );
     foreach (us_sicherung_spaet() as $s) {
         if (!isset($schluessel[$s])) { $schluessel[$s] = array(); }
@@ -2726,7 +2740,7 @@ function us_sicherung_jetzt()
 function us_sicherung_wert($k, $w)
 {
     $aw = us_ansage_wert($k, $w);
-    if ($aw !== null) { return $aw ? '' : us_e($k) . ': ' . us_t('ANSAGEPLUGIN.M_FEHL'); }
+    if ($aw !== null) { return $aw ? '' : us_e(us_ansage_warum((string) $k, $w)); }
     if (!is_scalar($w)) {
         return sprintf(us_t('FEHLER.WERT_UNZULAESSIG'), us_e($k), is_array($w) ? '[]' : 'null');
     }

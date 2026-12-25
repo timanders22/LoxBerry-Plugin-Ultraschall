@@ -15,6 +15,9 @@
  * Kompatibel mit PHP 7.4 und PHP 8.x (LoxBerry 3.x/4.x).
  */
 
+require_once __DIR__ . '/eingaben.php';
+eingaben_pruefen(array('tts_ziel_art' => 1, 'tts_ziel_ein' => 1, 'tts_ziel_laut' => 1, 'tts_ziel_loeschen' => 1,
+    'tts_ziel_sprache' => 1, 'tts_ziel_wo' => 1));
 error_reporting(E_ALL & ~E_DEPRECATED & ~E_NOTICE);
 ini_set('display_errors', '0');
 
@@ -214,8 +217,16 @@ $us_wunsch = (isset($_POST['activetab']) && is_string($_POST['activetab']))
  *
  * Fehlt ein Name hier, ist der Reiter sichtbar und anklickbar - aber nach
  * jedem Absenden eines Formulars springt die Seite auf Einstellungen zurueck. */
-$us_reiter_liste = array('tab-settings', 'tab-mqtt', 'tab-loxone', 'tab-test', 'tab-log');
+$us_reiter_liste = array('tab-settings', 'tab-schaubild', 'tab-mqtt', 'tab-loxone', 'tab-test', 'tab-log');
 $us_tab = in_array($us_wunsch, $us_reiter_liste, true) ? $us_wunsch : $us_reiter_liste[0];
+
+$us_sb = require __DIR__ . '/schaubild_linie.php';
+$us_sb_felder = us_fmt($us_cfg) . '<input data-role="none" type="hidden" name="activetab" value="tab-schaubild">';
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') { schaubild_abruf($us_sb, $us_sb_felder); }
+if ($us_ist_post && isset($_POST['action']) && $_POST['action'] === 'schaubild') {
+    list($us_sb_ok, $us_sb_satz) = schaubild_absenden($us_sb, $_POST);
+    us_prg('tab-schaubild', $us_sb_ok ? array('gespeichert' => 1, 'hinweis' => us_e($us_sb_satz)) : array('fehler' => us_e($us_sb_satz)));
+}
 
 /* Die Einmalmeldung wird NUR beim GET gelesen und dabei geloescht (O1). */
 if (!$us_ist_post && isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'GET') {
@@ -500,20 +511,17 @@ $us_hat_kalibrierung = trim(us_roh($us_cfg, 'leer_cm')) !== '' && trim(us_roh($u
 /* 1.2.33: Testmeldung an SignalBot (Knopf unter den Sprachansagen) - wie die Testansage darunter. */
 if ($us_ist_post && isset($_POST['meld_test'])) {
     list($us_at, $us_ag) = us_meld_test();
-    if (!$us_at) { $us_error = us_e($us_ag); }
-    $us_tab = 'tab-settings';
+    us_prg('tab-settings', $us_at ? array() : array('fehler' => us_e($us_ag)));
 }
 if ($us_ist_post && isset($_POST['ansage_test'])) {
     list($us_at, $us_ag) = us_ansage_test();
-    if (!$us_at) { $us_error = us_e(us_t('ANSAGEPLUGIN.M_TEST_FEHL') . ' ' . $us_ag); }
-    $us_tab = 'tab-settings';
+    us_prg('tab-settings', $us_at ? array() : array('fehler' => us_e(us_t('ANSAGEPLUGIN.M_TEST_FEHL') . ' ' . $us_ag)));
 }
 if ($us_ist_post && isset($_POST['ansage_speichern'])) {
     list($us_ao, $us_af, $us_ah) = us_ansage_post($_POST);
-    if ($us_af) { $us_error = us_e(implode(' ', $us_af)); }
-    elseif (!$us_ao) { $us_error = us_e(us_t('ANSAGEPLUGIN.M_FEHL')); }
-    else { list($us_cfg, $us_altformat, $us_lage) = us_config_read(true); }
-    $us_tab = 'tab-settings';
+    if ($us_af) { us_prg('tab-settings', array('fehler' => us_e(implode(' ', $us_af)))); }
+    if (!$us_ao) { us_prg('tab-settings', array('fehler' => us_e(us_t('ANSAGEPLUGIN.M_FEHL')))); }
+    us_prg('tab-settings', array('gespeichert' => 1, 'hinweis' => us_e(implode(' ', $us_ah))));
 }
 if ($us_ist_post && isset($_POST['us_sichern'])) {
     /* 1.2.27: Kopf (_hinweis, _plugin, _fassung, _stand), alle Einstellungen samt Aktionstoken und die
@@ -630,7 +638,14 @@ if ($us_frame) {
 /* --- Einheitliches Kachel-Raster im Reiter <?php echo us_t('TEXT.TEST'); ?> (Hausstandard) --- */
 .sm-h3 { color: #4f7d17; font-size: 1.0em; font-weight: 700; margin: 16px 0 2px; }
 .sm-knopfreihe { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0 4px; align-items: stretch; }
-.sm-knopfreihe form { margin: 0; display: flex; }
+.sm-knopfreihe form { margin: 0; display: flex; flex-wrap: wrap; gap: 10px; max-width: 100%; }
+.sm-knopfreihe form > label, .sm-knopfreihe form > input { align-self: center; }
+@media (max-width: 640px) {
+    .sm-wrap .sm-knopfreihe .sm-btn, .sm-wrap a.sm-btn, .sm-wrap button.sm-btn { min-width: 0; max-width: 100%; box-sizing: border-box; white-space: normal; flex-shrink: 1; }
+    .sm-wrap select[data-role], .sm-wrap textarea[data-role], .sm-wrap input[data-role] { max-width: 100%; box-sizing: border-box; }
+    .sm-wrap label { white-space: normal; }
+    .sm-wrap code, .sm-wrap .sm-mono { overflow-wrap: anywhere; }
+}
 .sm-knopfreihe .sm-btn { flex: 0 0 auto; min-width: 250px; text-align: center;
     display: inline-flex; align-items: center; justify-content: center; line-height: 1.25; margin-top: 0; }
 .sm-legende { display: flex; flex-wrap: wrap; gap: 14px; margin: 10px 0 2px; font-size: 0.86em; color: #555; }
@@ -758,6 +773,7 @@ if ($us_frame) {
      mit den ids der Flaechen im Reiter Test. -->
 <div class="sm-tabs">
 <a class="sm-tab<?php echo $us_tab === 'tab-settings' ? ' sm-active' : ''; ?>" data-pane="tab-settings" href="index.php?tab=settings"><?php echo us_t('REITER.EINSTELLUNGEN'); ?></a>
+<a class="sm-tab<?php echo $us_tab === 'tab-schaubild' ? ' sm-active' : ''; ?>" data-pane="tab-schaubild" href="index.php?tab=schaubild"><?php echo us_t('SCHAUBILD.REITER'); ?></a>
 <a class="sm-tab<?php echo $us_tab === 'tab-mqtt' ? ' sm-active' : ''; ?>" data-pane="tab-mqtt" href="index.php?tab=mqtt"><?php echo us_t('REITER.MQTT'); ?></a>
 <a class="sm-tab<?php echo $us_tab === 'tab-loxone' ? ' sm-active' : ''; ?>" data-pane="tab-loxone" href="index.php?tab=loxone"><?php echo us_t('REITER.LOXONE'); ?></a>
 <a class="sm-tab<?php echo $us_tab === 'tab-test' ? ' sm-active' : ''; ?>" data-pane="tab-test" href="index.php?tab=test"><?php echo us_t('REITER.TEST'); ?></a>
@@ -1006,6 +1022,11 @@ if ($us_f_jetzt) { ?>
      Formular und EIGENEM Speicher-Handler: ein Sammel-Handler setzt Haken
      per isset() und wuerde beim Absenden des anderen Formulars die Werte
      dieses stillschweigend nullen. -->
+<div class="sm-pane<?php echo $us_tab === 'tab-schaubild' ? ' sm-active' : ''; ?>" id="tab-schaubild">
+<h2><?php echo us_t('SCHAUBILD.REITER'); ?></h2>
+<?= schaubild_reiter_html($us_sb, $us_sb_felder) ?>
+</div>
+
 <div class="sm-pane<?php echo $us_tab === 'tab-mqtt' ? ' sm-active' : ''; ?>" id="tab-mqtt">
 <div class="sm-legende"><span><i class="sm-punkt sm-b-aktion"></i> <?php echo us_t('LEGENDE.AKTION'); ?></span></div>
 
@@ -1348,6 +1369,8 @@ foreach (array_merge(us_felder_zeile(), us_felder_endpunkt()) as $us_n => $us_f)
  * jedem Klick selbst auf, und die Zeitschranke laege bei jedem Speichern im
  * Weg. */
 $us_zeilen_pruef = us_pruefzeilen($us_cfg, $us_lage, $us_tab === 'tab-test');
+list($us_sb_z, $us_sb_t) = schaubild_pruefzeile($us_sb);
+$us_zeilen_pruef[] = array(us_t('SCHAUBILD.REITER'), $us_sb_z === 1 ? 'ja' : ($us_sb_z === 0 ? 'nein' : 'offen'), $us_sb_t);
 $us_offen = 0;
 ?>
 <div class="sm-breit">
@@ -1485,6 +1508,7 @@ $us_offen = 0;
     }
 })();
 </script>
+<script src="beschriftung.js?v=<?= (int) @filemtime(__DIR__ . '/beschriftung.js') ?>" defer></script>
 <?php
 if ($us_frame) {
     LBWeb::lbfooter();
