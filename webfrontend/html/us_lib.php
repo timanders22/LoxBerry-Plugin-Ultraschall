@@ -4,6 +4,7 @@ require_once __DIR__ . '/meldung.php';     // Statusmeldungen an SignalBot (seit
 require_once __DIR__ . '/sicherung.php';     // gemeinsames Sicherungsmodul (seit 1.2.27): Einstellungen sichern und zurueckspielen
 require_once __DIR__ . '/schaubild.php';
 require_once __DIR__ . '/haus_bereiche.php';     // gemeinsame Bereiche unter haus/ (seit 1.2.33, Regeln/07)
+require_once __DIR__ . '/gesund.php';
 /**
  * Ultraschall Entfernung - gemeinsame Hilfsfunktionen
  *
@@ -324,6 +325,10 @@ function us_config_read($erzeugen = false)
     if (!$vorgaben) {
         return array($werte, $alt, $lage);
     }
+    $erzeugen = $erzeugen && us_marke_alter() < 0;
+    if ($erzeugen) {
+        us_config_heilen();
+    }
     if (!is_file($file)) {
         $lage['fehlend'] = array_keys($vorgaben);
         /* FEHLT DIE DATEI, WIRD SIE ANGELEGT - aber nur aus dem angemeldeten
@@ -356,19 +361,7 @@ function us_config_read($erzeugen = false)
         return array($werte, $alt, $lage);
     }
     $gesehen = array();
-    foreach (preg_split('/\R/', (string) @file_get_contents($file)) as $zeile) {
-        $t = trim($zeile);
-        if ($t === '' || $t[0] === ';' || $t[0] === '#' || $t[0] === '[') {
-            continue;
-        }
-        $pos = strpos($t, '=');
-        if ($pos === false) {
-            continue;
-        }
-        $schluessel = trim(substr($t, 0, $pos));
-        $wert = trim(trim(substr($t, $pos + 1)), "\"'");
-        $klein = strtolower(preg_replace('/^ultraschall\./i', '', $schluessel));
-
+    foreach (us_config_zerlegen(@file_get_contents($file)) as $klein => $wert) {
         // Altes Format: MINISERVER=MINISERVER1, UDPPORT=12345
         if ($klein === 'miniserver') {
             $alt = true;
@@ -436,7 +429,6 @@ function us_config_read($erzeugen = false)
             $lage['fehlend'] = array();
             if ($us_tok_neu) {
                 $lage['token_angelegt'] = true;
-                us_zweitschrift_nachziehen();
             }
         }
     }
@@ -455,12 +447,70 @@ function us_config_read($erzeugen = false)
         $werte['aktionstoken'] = us_token_neu();
         if (us_config_write($werte)) {
             $lage['token_angelegt'] = true;
-            us_zweitschrift_nachziehen();
         } else {
             $werte['aktionstoken'] = '';
         }
     }
     return array($werte, $alt, $lage);
+}
+
+/** Die Eintraege einer Einstellungsdatei als Schluessel => Wert, ohne Vorgaben. */
+function us_config_zerlegen($text)
+{
+    $w = array();
+    foreach (preg_split('/\R/', (string) $text) as $zeile) {
+        $t = trim($zeile);
+        if ($t === '' || strpos(';#[', $t[0]) !== false || strpos($t, '=') === false) { continue; }
+        list($k, $v) = explode('=', $t, 2);
+        $w[strtolower(preg_replace('/^ultraschall\./i', '', trim($k)))] = trim(trim($v), "\"'");
+    }
+    return $w;
+}
+
+/**
+ * Pfad der Zweitschrift, wenn sie eine verlorene Einstellungsdatei ersetzen kann, sonst ''. Schreibt nichts.
+ * $lage: 'fehlt', 'leer' (auch die Paketvorgabe), 'kaputt' oder 'ok'. Ein leeres Aktionstoken ist kein Schaden.
+ */
+function us_config_verloren(&$lage = '')
+{
+    $f = us_paths()['config'];
+    $z = us_zweitschrift_pfad();
+    $da = is_file($f);
+    $ist = $da ? @file_get_contents($f) : '';
+    $gut = $z !== '' && is_file($z) ? (string) @file_get_contents($z) : '';
+    $w = us_config_zerlegen($ist);
+    if (!$da) {
+        $lage = 'fehlt';
+    } elseif ($ist === false || strpos($ist, "\0") !== false) {
+        $lage = 'kaputt';
+    } elseif (array_key_exists('aktionstoken', $w)) {
+        $abgeschnitten = substr($ist, -1) !== "\n" && strpos($gut, $ist) === 0 && $ist !== rtrim($gut);
+        $lage = $abgeschnitten ? 'kaputt' : 'ok';
+    } else {
+        $lage = array_diff_assoc($w, us_defaults()) || (!$w && preg_match('/^[ \t]*[^;#\[\s]/m', $ist)) ? 'kaputt' : 'leer';
+    }
+    $z_werte = us_config_zerlegen($gut);
+    return $lage === 'ok' || empty($z_werte['aktionstoken']) || strpos($gut, "\0") !== false ? '' : $z;
+}
+
+/** Verlorene Einstellungen aus der Zweitschrift zurueckholen; ruft nur die angemeldete Seite. */
+function us_config_heilen()
+{
+    $quelle = us_config_verloren($lage);
+    if ($quelle === '') { return; }
+    $f = us_paths()['config'];
+    if (!is_dir(dirname($f))) { @mkdir(dirname($f), 0775, true); }
+    if ($lage === 'kaputt') {
+        if (!@rename($f, $f . '.kaputt')) { return; }
+        @chmod($f . '.kaputt', 0600);
+    }
+    if (!us_datei_schreiben($f, (string) @file_get_contents($quelle))) {
+        if ($lage === 'kaputt') { @rename($f . '.kaputt', $f); }
+        return;
+    }
+    $satz = basename($f) . ($lage === 'kaputt' ? ' war beschaedigt (liegt als .kaputt daneben)' : ' fehlte oder war leer')
+        . ' und wurde aus der Zweitschrift zurueckgeholt.';
+    if (us_log_file() !== '') { us_ansage_zeile($satz); } else { error_log(us_paths()['plugin'] . ': ' . $satz); }
 }
 
 /**
@@ -751,6 +801,9 @@ function us_config_write($werte, $fremd_behalten = true)
         // bin/us_vorgaben.json gibt.
         return false;
     }
+    if (us_marke_alter() >= 0 || us_config_verloren() !== '') {
+        return false;
+    }
     /* KEIN ZEITSTEMPEL IM KOPF (seit 1.2.6).
      *
      * Hier stand eine Zeile mit Datum und Uhrzeit. Sie machte JEDES
@@ -840,68 +893,46 @@ function us_config_write($werte, $fremd_behalten = true)
      * Lesen kann sie weiterhin, wer sie lesen muss: Oberflaeche,
      * Endpunkt und Dienst laufen alle als loxberry.
      */
-    $tmp = $file . '.tmp.' . getmypid();
+    if (!us_datei_schreiben($file, $txt)) {
+        return false;
+    }
+    if (trim((string) us_cfg($werte, 'aktionstoken')) !== '') {
+        us_zweitschrift_nachziehen();
+    }
+    return true;
+}
+
+/** Unteilbar schreiben: Nebendatei mit 0600 vor dem Inhalt, Laenge verglichen, dann rename. */
+function us_datei_schreiben($ziel, $txt)
+{
+    $tmp = $ziel . '.tmp.' . getmypid();
     $fh = @fopen($tmp, 'c');
     if ($fh === false) {
         return false;
     }
     @chmod($tmp, 0600);
-    $ok = (@ftruncate($fh, 0) !== false)
-          && (@fwrite($fh, $txt) === strlen($txt));
+    $ok = (@ftruncate($fh, 0) !== false) && (@fwrite($fh, $txt) === strlen($txt));
     @fflush($fh);
     @fclose($fh);
-    if (!$ok) {
-        @unlink($tmp);
-        return false;
-    }
-    if (!@rename($tmp, $file)) {
+    if (!$ok || !@rename($tmp, $ziel)) {
         @unlink($tmp);
         return false;
     }
     return true;
 }
 
-/**
- * Die Zweitschrift <ordner>.backup.ultraschall.cfg nachziehen (seit 1.2.18), wenn es
- * sie gibt - nach dem Anlegen eines Aktionstokens. Angelegt wird sie dabei nicht: sie
- * entsteht in preupgrade.sh aus der laufenden Datei. Seit 1.2.27 legt das Zurueckspielen
- * einer Sicherung sie auch an ($anlegen, us_sicherung_speichern(); Regeln/05, Welle 1
- * Nr. 4). Atomar: Nebendatei .neu, 0600 vor dem Inhalt, Laenge verglichen, rename.
- * Rueckgabe: nachgezogen.
- */
+/** Die Zweitschrift <ordner>.backup.ultraschall.cfg folgt jedem gespeicherten Stand mit Aktionstoken. */
 function us_zweitschrift_pfad()
 {
     $p = us_paths();
     return ($p['home'] === '') ? '' : $p['home'] . '/config/plugins/' . $p['plugin'] . '.backup.ultraschall.cfg';
 }
 
-function us_zweitschrift_nachziehen($anlegen = false)
+function us_zweitschrift_nachziehen()
 {
-    $p = us_paths();
     $z = us_zweitschrift_pfad();
-    if ($z === '') {
-        return false;
-    }
-    if (!$anlegen && !is_file($z)) {
-        return false;
-    }
-    $inhalt = is_file($p['config']) ? (string) @file_get_contents($p['config']) : '';
-    if ($inhalt === '') {
-        return false;
-    }
-    $tmp = $z . '.neu';
-    $fh = @fopen($tmp, 'c');
-    if ($fh === false) {
-        return false;
-    }
-    @chmod($tmp, 0600);
-    $ok = (@ftruncate($fh, 0) !== false) && (@fwrite($fh, $inhalt) === strlen($inhalt));
-    @fclose($fh);
-    if (!$ok || !@rename($tmp, $z)) {
-        @unlink($tmp);
-        return false;
-    }
-    return true;
+    $inhalt = $z === '' ? '' : (string) @file_get_contents(us_paths()['config']);
+    return $inhalt !== '' && us_datei_schreiben($z, $inhalt);
 }
 
 /** Zustandsdatei des Dienstes lesen. */
@@ -1085,6 +1116,13 @@ function us_marke_alter()
     return max(0, $alter);
 }
 
+/** Unter der Update-Marke: der Satz fuer die Seite, sonst ''. */
+function us_dienst_sperre($befehl = 'restart')
+{
+    $p = us_paths();
+    return gesund_dienst_sperre($p['home'], $p['plugin'], $befehl);
+}
+
 /** Dienst starten, stoppen, neu starten. */
 function us_dienst($aktion)
 {
@@ -1103,6 +1141,8 @@ function us_dienst($aktion)
     if ($p['home'] === '') {
         return us_t('DIENST.KEINE_WURZEL');
     }
+    $sperre = us_dienst_sperre($aktion);
+    if ($sperre !== '') { return $sperre; }
     if (in_array($aktion, array('stop', 'restart'), true)) {
         // Gezielt die eigenen PIDs beenden statt "pkill -f ultraschall.py" -
         // das haette bei zwei Exemplaren des Plugins beide erwischt.
@@ -1844,70 +1884,22 @@ function us_v2_haken($cfg)
     return $aus;
 }
 
-/**
- * Nachtwelle N3 (1.2.19): die angehakten Datenpunkte aus config/system/subscriptions.json des MQTT-Gateways V2
- * (Subscriptions[].Id je Thema, Noncached; Form wie Govee gv_mqtt_v2_haken_lage(), MGiSmart mg_v2_abos()). Rein.
- * Rueckgabe array(Thema => Noncached bool), null = keine JSON-Daten. Ohne Liste in der Datei: leer (nichts angehakt).
- */
+/** Die angehakten Themen des MQTT-Gateways V2 (gesund.php): Thema => Noncached, null = nicht lesbar. */
 function us_v2_abos($daten)
 {
-    if (!is_array($daten)) { return null; }
-    $liste = array();
-    foreach (array('Subscriptions', 'subscriptions') as $s) {
-        if (isset($daten[$s]) && is_array($daten[$s])) { $liste = $daten[$s]; break; }
-    }
-    $abo = array();
-    foreach ($liste as $e) {
-        if (!is_array($e)) { continue; }
-        $id = '';
-        foreach (array('Id', 'id', 'Topic', 'topic') as $k) {
-            if (isset($e[$k]) && is_string($e[$k])) { $id = trim($e[$k]); break; }
-        }
-        if ($id === '') { continue; }
-        $nc = false;
-        foreach (array('Noncached', 'noncached') as $k) {
-            if (isset($e[$k]) && is_scalar($e[$k])) {
-                $nc = ($e[$k] === true || in_array(strtolower(trim((string) $e[$k])), array('1', 'true', 'yes', 'on'), true));
-                break;
-            }
-        }
-        $abo[$id] = !empty($abo[$id]) || $nc;
-    }
-    return $abo;
+    return gesund_abos($daten);
 }
 
-/**
- * Nachtwelle N3 (1.2.19): Soll gegen Ist (Rein). Soll ist die Namenstabelle aus us_mqtt_namen() (Feldtabelle
- * bin/us_vorgaben.json, Spalte v2) - dieselbe Quelle wie die Hakenliste us_v2_haken(): haken und haken_n muessen
- * angehakt sein, haken_n mit "Noncached"; n (wer es nimmt, setzt Noncached) zaehlt nur, wenn es angehakt ist und
- * "Noncached" fehlt.
- * Traegt ein Datenpunkt ohne Noncached-Bedarf "Noncached", steht er in nc_zuviel[] und ist ein Fehler
- * (Hausform wie MGiSmart 1.1.28 mg_v2_haken_abgleich(), Vereinheitlichung 29.10.2026).
- * Rueckgabe array(ok bool, fehlt[], ohne_nc[], angehakt, soll, davon Noncached, nc_zuviel[]).
- */
-function us_v2_abgleich(array $namen, array $abo)
+/** Soll-Liste fuer gesund_haken_abgleich(): haken und haken_n (mit Noncached); n zaehlt nur, wenn es angehakt ist. */
+function us_v2_haken_soll($cfg, $abo)
 {
-    $fehlt = array();
-    $ohne = array();
-    $zuviel = array();
-    $da = 0;
-    $soll = 0;
-    $nc = 0;
-    foreach ($namen as $z) {
-        $v2 = isset($z['v2']) ? (string) $z['v2'] : '';
-        if ($v2 === 'n') {
-            if (array_key_exists($z['thema'], $abo) && !$abo[$z['thema']]) { $ohne[] = $z['thema']; }
-            continue;
+    $aus = array();
+    foreach (us_mqtt_namen($cfg) as $z) {
+        if ($z['v2'] === 'haken' || $z['v2'] === 'haken_n' || ($z['v2'] === 'n' && is_array($abo) && array_key_exists($z['thema'], $abo))) {
+            $aus[] = array('thema' => $z['thema'], 'name' => $z['thema'], 'noncached' => $z['v2'] !== 'haken');
         }
-        if ($v2 !== 'haken' && $v2 !== 'haken_n') { continue; }
-        $soll++;
-        if ($v2 === 'haken_n') { $nc++; }
-        if (!array_key_exists($z['thema'], $abo)) { $fehlt[] = $z['thema']; continue; }
-        $da++;
-        if ($v2 === 'haken_n' && !$abo[$z['thema']]) { $ohne[] = $z['thema']; }
-        elseif ($v2 === 'haken' && $abo[$z['thema']]) { $zuviel[] = $z['thema']; }
     }
-    return array(!$fehlt && !$ohne && !$zuviel, $fehlt, $ohne, $da, $soll, $nc, $zuviel);
+    return $aus;
 }
 
 /**
@@ -1925,12 +1917,59 @@ function us_v2_haken_lage($cfg)
     $roh = @file_get_contents(us_paths()['home'] . '/config/system/subscriptions.json');
     $abo = ($roh === false || trim($roh) === '') ? null : us_v2_abos(json_decode($roh, true));
     if ($abo === null) { return array(2, us_t('TEST.V2_UNKLAR_DATEI')); }
-    list($ok, $fehlt, $ohne, $da, $soll, $nc, $zuviel) = us_v2_abgleich(us_mqtt_namen($cfg), $abo);
+    $haken = us_v2_haken($cfg);
+    $soll = count($haken);
+    $nc = 0;
+    foreach ($haken as $z) { $nc += $z['v2'] === 'haken_n' ? 1 : 0; }
+    list($ok, $fehlt, $ohne, $zuviel) = gesund_haken_abgleich(us_v2_haken_soll($cfg, $abo), $abo);
+    $da = $soll - count($fehlt);
     if ($soll === 0) { return array(2, us_t('TEST.V2_LEER')); }   // leere Hakenliste: kein Urteil
     if ($ok) { return array(1, sprintf(us_t('TEST.V2_OK'), $soll, $nc)); }
     return array(0, sprintf(us_t('TEST.V2_FEHLT'), $da, $soll, $fehlt ? implode(', ', $fehlt) : '-',
                             $ohne ? implode(', ', $ohne) : '-')
         . ($zuviel ? '; ' . sprintf(us_t('TEST.V2_NC_ZUVIEL'), implode(', ', $zuviel)) : ''));
+}
+
+/** Fakten fuer den Healthcheck (gesund.php). Liest nur; Grundlage der Fristen ist us_ok_grenze() (3 x Messtakt). */
+function us_gesund_lage()
+{
+    $p = us_paths();
+    list($cfg, , $lage) = us_config_read();
+    $n = count(us_defaults());
+    if ($n > 0 && us_config_verloren() !== '') {
+        return array('bereit' => false, 'befunde' => array(array(3, gesund_t('KONFIG_FEHLT'))));
+    }
+    if ($n === 0 || !is_file($p['config']) || count($lage['fehlend']) === $n || us_cfg($cfg, 'enabled', '0') !== '1') {
+        $b = $n === 0 ? array(3, us_t('GESUND.VORGABEN'))
+            : (!is_file($p['config']) ? gesund_b_einrichten()
+            : (count($lage['fehlend']) === $n ? gesund_b_konfig(true) : gesund_b_aus()));
+        return array('bereit' => false, 'befunde' => array($b));
+    }
+    $mqtt = us_cfg($cfg, 'mqtt', '1') === '1';
+    $grenze = us_ok_grenze($cfg);
+    $st = us_status();
+    $herz = us_herzschlag_alter();
+    $alter = !empty($st['zeit']) ? us_status_alter() : -1;
+    $dienst = gesund_b_dienst(true, us_dienst_pid() > 0);
+    $b = array($dienst);
+    if ($dienst === null) {
+        $start = gesund_dateialter($p['pid']);
+        $leben = gesund_b_alter('LEBEN', $herz === null ? -1 : max(0, $herz), max(600, $grenze), null, $start);
+        $messung = gesund_b_alter('MESSUNG', $alter, max(900, $grenze), $grenze, $start);
+        if ($messung !== null && $messung[0] !== 6 && $leben === null) { $messung[1] .= ' ' . us_t('GESUND.SENSOR'); }
+        $b[] = $leben;
+        $b[] = $messung;
+        if ($mqtt && $leben === null && $start > 300 && isset($st['mqtt'])) {
+            if ($st['mqtt'] === 'abgewiesen') { $b[] = array(4, us_t('GESUND.BROKER_WEIST_AB')); }
+            elseif ($st['mqtt'] === 'nicht_verbunden') { $b[] = array(4, us_t('GESUND.BROKER_FEHLT')); }
+        }
+    }
+    if (us_cfg($cfg, 'udp', '0') === '1' && us_cfg($cfg, 'udp_port') === '') { $b[] = gesund_b_fehlt(array(us_t('TEXT.UDP_PORT'))); }
+    $fuell = us_fuellstand_hinweis($cfg);
+    if ($fuell !== '') { $b[] = array(4, $fuell); }
+    $abo = us_v2_abos(gesund_json($p['home'] . '/config/system/subscriptions.json'));
+    return array('bereit' => true, 'befunde' => $b, 'gut' => gesund_gut('MESSUNG', $alter), 'mqtt' => $mqtt ? 'broker' : '',
+        'haken' => $mqtt ? us_v2_haken_soll($cfg, $abo) : null);
 }
 
 /** Die Behaelterformen (V1, seit 1.2.18) - Schluessel wie in us_common.FORMEN. */
@@ -2068,7 +2107,7 @@ function us_mqtt_gateway_info()
         if (!isset($d[$ab]) || !is_array($d[$ab])) {
             continue;
         }
-        $auto = '';
+        $auto = null;
         foreach (array('Gatewayautostart', 'gatewayautostart') as $sl) {
             if (isset($d[$ab][$sl])) { $auto = $d[$ab][$sl]; break; }
         }
@@ -2079,7 +2118,7 @@ function us_mqtt_gateway_info()
                 break;
             }
         }
-        $g = array('autostart' => in_array((string) $auto, array('1', 'true'), true),
+        $g = array('autostart' => gesund_autostart($auto),
                    'fassung'   => $fassung);
         break;
     }
@@ -2807,9 +2846,7 @@ function us_sicherung_vorbereiten($neu, $jetzt, $r)
 /**
  * 1.2.27: Speichern (Rueckruf 'speichern' des Moduls): die Sprachansagen zurueck
  * in das Feld ansage_block (Form wie us_ansage_block_schreiben()), dann die
- * Konfiguration und die Zweitschrift - seit 1.2.27 auch dann, wenn es sie noch
- * nicht gab (Regeln/05, Welle 1 Nr. 4: bis 1.2.26 zog das Zurueckspielen sie
- * nicht nach). Ob sie mitzog, misst das Modul ('zweitschrift').
+ * Konfiguration samt Zweitschrift. Ob sie mitzog, misst das Modul ('zweitschrift').
  */
 function us_sicherung_speichern($neu)
 {
@@ -2821,15 +2858,7 @@ function us_sicherung_speichern($neu)
     $neu['ansage_block'] = base64_encode((string) json_encode($x));
     /* Modul 1.2.9: genau der Stand, den das Modul liefert - ohne die unbekannten Schluessel der geltenden Datei, die
      * us_config_write() sonst stehen laesst; das Modul nennt sie als entfernt. */
-    if (!us_config_write($neu, false)) {
-        return false;
-    }
-    /* Die Zweitschrift nur mit einem Stand, der das Aktionstoken traegt (Regeln/05: sonst ueberschriebe ein Stand
-     * ohne Merkwort die letzte brauchbare Sicherung). */
-    if (isset($neu['aktionstoken']) && trim((string) $neu['aktionstoken']) !== '') {
-        us_zweitschrift_nachziehen(true);
-    }
-    return true;
+    return us_config_write($neu, false);
 }
 
 /**

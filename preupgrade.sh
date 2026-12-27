@@ -7,6 +7,8 @@
 # [upgrade_daten] upgrade_daten.sh (neben diesem Skript) den ganzen Datenordner.
 UPGD_ORDNER="$3"; UPGD_WURZEL="$5"
 [ -f "$(dirname "$0")/upgrade_daten.sh" ] || { echo "<FAIL> Der Baustein upgrade_daten.sh fehlt neben $(basename "$0") - das Paket ist unvollstaendig, nichts angefasst."; exit 2; }
+# [upgrade_daten] Einstellungen und Dienstmerker festhalten; nach einem abgebrochenen Update zuerst dessen Stand herstellen.
+. "$(dirname "$0")/upgrade_daten.sh" && upgrade_daten_anfang "$UPGD_ORDNER" "$UPGD_WURZEL" "$(dirname "$0")"
 
 COMMAND=$0    # Zero argument is shell command
 PTEMPDIR=$1   # Zufallskennung des Installers - KEIN Pfad, siehe unten
@@ -338,8 +340,24 @@ NETZ_ZWEIT="$NETZ_BASE/config/plugins/$NETZ_PDIR.backup.ultraschall.cfg"
 # eingespielt, die Deinstallation raeumt es ab). Entsteht die neue, ist die
 # alte nicht mehr noetig und wird geloescht; sonst bleibt sie als .alt
 # daneben, und die Meldung nennt den Pfad.
+#
+# Ausnahme: traegt die Zweitschrift das Aktionstoken und ist die Einstellungsdatei
+# beschaedigt oder fehlt sie, bleibt die Zweitschrift stehen - postinstall.sh oder
+# das Oeffnen der Seite holt sie zurueck.
+us_mit_token() { grep -qaiE '^[[:space:]]*(ultraschall\.)?aktionstoken[[:space:]]*=[[:space:]]*[^[:space:]]' "$1" 2>/dev/null; }
+us_zweit_besser() {
+    us_c="$NETZ_CFG/ultraschall.cfg"
+    us_mit_token "$NETZ_ZWEIT" || return 1
+    [ -s "$us_c" ] && us_mit_token "$us_c" || return 0
+    us_n=$(wc -c < "$us_c")
+    [ "$(tr -d '\0' < "$us_c" | wc -c)" -eq "$us_n" ] || return 0
+    [ -n "$(tail -c 1 "$us_c")" ] && [ "$us_n" -lt $(($(wc -c < "$NETZ_ZWEIT") - 1)) ] \
+        && head -c "$us_n" "$NETZ_ZWEIT" | cmp -s - "$us_c"
+}
 US_ALT_DA=0
-if [ -e "$NETZ_ZWEIT" ] || [ -L "$NETZ_ZWEIT" ]; then
+US_BESSER=0
+us_zweit_besser && US_BESSER=1
+if [ "$US_BESSER" = 0 ] && { [ -e "$NETZ_ZWEIT" ] || [ -L "$NETZ_ZWEIT" ]; }; then
     rm -rf "${NETZ_ZWEIT:?}.alt" 2>/dev/null
     if mv -f "$NETZ_ZWEIT" "$NETZ_ZWEIT.alt" 2>/dev/null; then
         chmod 600 "$NETZ_ZWEIT.alt" 2>/dev/null
@@ -351,9 +369,13 @@ if [ -e "$NETZ_ZWEIT" ] || [ -L "$NETZ_ZWEIT" ]; then
         fi
     fi
 fi
-if [ ! -s "$NETZ_CFG/ultraschall.cfg" ]; then
+if [ "$US_BESSER" = 1 ] && [ ! -s "$NETZ_CFG/ultraschall.cfg" ]; then
+    echo "<WARNING> Die Einstellungsdatei fehlt oder ist leer - die Einstellungen kommen nach dem Update aus der Zweitschrift."
+elif [ ! -s "$NETZ_CFG/ultraschall.cfg" ]; then
     echo "<INFO> Keine Einstellungen vorhanden - keine Zweitschrift noetig."
     [ "$US_ALT_DA" = "1" ] && echo "<INFO> Die Zweitschrift aus einem frueheren Vorgang wird nicht eingespielt; sie liegt als $NETZ_ZWEIT.alt daneben."
+elif [ "$US_BESSER" = 1 ]; then
+    echo "<WARNING> Die Einstellungsdatei ist abgeschnitten oder traegt kein Aktionstoken - die Zweitschrift bleibt unveraendert. Bitte die Seite des Plugins einmal oeffnen, dann werden die Einstellungen daraus zurueckgeholt."
 # U4 (seit 1.2.18): ueber eine Nebendatei, mit Vergleich, 0600 VOR dem Umbenennen.
 elif zs_hinlegen "$NETZ_CFG/ultraschall.cfg" "$NETZ_ZWEIT" && [ -s "$NETZ_ZWEIT" ]; then
     [ "$US_ALT_DA" = "1" ] && rm -f "$NETZ_ZWEIT.alt" 2>/dev/null

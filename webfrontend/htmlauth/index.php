@@ -437,7 +437,7 @@ if ($us_ist_post && isset($_POST['save'])) {
     }
     us_dienst('restart');
     us_prg($us_tabziel, array('gespeichert' => 1,
-        'hinweis' => us_dienst_pid() ? us_t('MELD.DIENST_NEUSTART') : us_t('MELD.DIENST_LAEUFT_NICHT')) + $us_fl_extra);
+        'hinweis' => us_dienst_sperre() ?: (us_dienst_pid() ? us_t('MELD.DIENST_NEUSTART') : us_t('MELD.DIENST_LAEUFT_NICHT'))) + $us_fl_extra);
 }
 
 /* ============ Neues Aktionstoken ============
@@ -572,7 +572,7 @@ if ($us_ist_post && isset($_POST['us_zurueck'])) {
                 return array(us_t('TEXT.SICH_DIENST_AUS'));
             }
             us_dienst('restart');
-            return array(us_t(us_dienst_pid() ? 'TEXT.SICH_DIENST_NEU' : 'TEXT.SICH_DIENST_FEHL'));
+            return array(us_dienst_sperre() ?: us_t(us_dienst_pid() ? 'TEXT.SICH_DIENST_NEU' : 'TEXT.SICH_DIENST_FEHL'));
         };
         // Eine Zeile im Protokoll des Plugins ("Oberflaeche: ..."): Zahlen und Namen, nie Werte.
         $us_b['log'] = 'us_ansage_zeile';

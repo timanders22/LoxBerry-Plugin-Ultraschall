@@ -4,6 +4,15 @@ Misst mit einem Ultraschallsensor den Abstand zu einer Fläche und meldet ihn de
 Loxone Miniserver — auf Wunsch umgerechnet in Füllstand (%) und Inhalt (Liter).
 Typischer Einsatz: Zisterne, Regenwassertank, Heizöltank, Futtersilo.
 
+## Neu in 1.2.37
+
+- **Neu – Zustand im Healthcheck des LoxBerry:** Das Plugin meldet dem LoxBerry selbst, ob es arbeitet. Geprüft wird: Dienst, Alter der letzten gültigen Messung, Kalibrierung, Verbindung zum MQTT-Broker und MQTT-Gateway. Zu sehen ist das in LoxBerry unter *Healthcheck*.
+- Fehlt in der `general.json` die Angabe, ob das MQTT-Gateway von selbst startet (LoxBerry 3.0), gilt es jetzt wie bei LoxBerry selbst als eingeschaltet. Bisher meldete das Plugin dort zu Unrecht, das Gateway sei aus.
+- Gehen die Einstellungen verloren oder sind sie beschädigt, holt das Öffnen der Seite oder das nächste Update sie samt Aktionstoken aus der Zweitschrift zurück. Bisher legte es Vorgaben mit einem neuen Aktionstoken an und überschrieb damit auch die Zweitschrift. Diese wird jetzt bei jedem Speichern mitgeschrieben.
+- Während einer Aktualisierung fassen „Starten“ und „Neu starten“ den Dienst nicht an und sagen es. Die Installation startet ihn am Ende selbst, wenn er vorher lief; „Anhalten“ wirkt weiterhin und gilt auch danach.
+- Wird eine abgebrochene Aktualisierung wiederholt, etwa nach einem Stromausfall, kommen Einstellungen und Daten auf den Stand davor zurück.
+- Springt die Uhr des LoxBerry während einer Aktualisierung zurück, ruht der Hintergrundlauf trotzdem bis zu ihrem Ende. Bisher konnte er mitten in der Aktualisierung anlaufen.
+
 ## Neu in 1.2.36
 
 - Die Knöpfe der Sprachausgabe und der Statusmeldungen antworten jetzt wie alle anderen mit einer Weiterleitung. Wird die Seite danach neu geladen, wird die Ansage nicht noch einmal ausgelöst.
