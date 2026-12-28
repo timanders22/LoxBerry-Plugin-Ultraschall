@@ -1,8 +1,8 @@
 <?php
 /**
  * Ultraschall - Bruecke vom Dienst zur gemeinsamen Sprachausgabe (seit 1.2.20).
- * Aufruf: php us_ansage.php <anlass> <0|1> <pluginordner> [name] [frist]. Anlaesse: 'ausfall'. Legt nur hin und kehrt sofort zurueck; es spricht ein eigener Vorgang.
- * Ausgabe: eine ASCII-Zeile, nie ein Text oder Token. Rueckgabe 0 gelegt oder nichts zu tun, 1 nicht ausfuehrbar.
+ * Aufruf: php us_ansage.php <anlass> <0|1> <pluginordner> [name] [frist] [luecke]. Anlaesse: 'ausfall'. Legt nur hin und kehrt sofort zurueck; es spricht ein eigener Vorgang.
+ * Ausgabe: eine ASCII-Zeile, nie ein Text oder Token; WARTET=1: Eine Meldung wartet auf den Broker oder das Ende der Sperre. Rueckgabe 0 gelegt oder nichts zu tun, 1 nicht ausfuehrbar.
  */
 if (PHP_SAPI !== 'cli') {
     http_response_code(403);
@@ -13,6 +13,7 @@ $us_g = isset($argv[2]) ? (string) $argv[2] : '';
 $us_o = isset($argv[3]) ? (string) $argv[3] : '';
 $us_n = isset($argv[4]) ? (string) $argv[4] : '';
 $us_f = isset($argv[5]) ? (int) $argv[5] : 0;
+$us_l = isset($argv[6]) ? max(600, (int) $argv[6]) : 600;
 if (!in_array($us_a, array('ausfall'), true) || ($us_g !== '0' && $us_g !== '1') || preg_match('/^[A-Za-z0-9_-]{1,64}\z/', $us_o) !== 1) {
     echo "ANSAGE;STAND=0;KENNUNG=AUFRUF\n";
     exit(1);
@@ -39,5 +40,7 @@ if (!is_file($us_lib)) {
 putenv('LBHOMEDIR=' . $us_h);
 putenv('LBPPLUGINDIR=' . $us_o);
 require_once $us_lib;
-echo 'ANSAGE;STAND=1;KENNUNG=' . strtoupper((string) us_ansage_flanke($us_a, $us_g === '1', $us_n, $us_f)) . "\n";
+$us_e = us_ansage_flanke($us_a, $us_g === '1', $us_n, $us_f, null, $us_l);
+$us_w = strpos((string) @file_get_contents(meld_ort(us_paths()['datadir'] . '/meldung_stand.json')), '"o":') !== false;
+echo 'ANSAGE;STAND=1;KENNUNG=' . strtoupper((string) $us_e) . ($us_w ? ';WARTET=1' : '') . "\n";
 exit(0);

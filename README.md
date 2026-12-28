@@ -4,6 +4,15 @@ Misst mit einem Ultraschallsensor den Abstand zu einer Fläche und meldet ihn de
 Loxone Miniserver — auf Wunsch umgerechnet in Füllstand (%) und Inhalt (Liter).
 Typischer Einsatz: Zisterne, Regenwassertank, Heizöltank, Futtersilo.
 
+## Neu in 1.2.38
+
+- **Meldung „Sensor antwortet nicht“ berichtigt:** Die halbe Stunde bis zur Meldung zählt nur noch Zeit, in der das Plugin wirklich gemessen hat. Bisher zählte eine Pause des LoxBerry oder eine Aktualisierung mit; nach einer längeren Pause genügte dann eine einzige misslungene Messung.
+- **Plugin ausgeschaltet:** Wurde der Haken „Plugin eingeschaltet“ herausgenommen, während „Der Ultraschallsensor liefert keine Messwerte mehr“ gemeldet war, blieb ein weiter stummer Sensor nach dem Einschalten unerwähnt, und nach einem behobenen Fehler kam Tage später noch „misst wieder“. Mit dem Ausschalten ist die Meldung jetzt erledigt: Ein stummer Sensor wird nach einer halben Stunde neu gemeldet, eine Entwarnung kommt nicht mehr.
+- **Behoben – Entwarnung ging verloren:** Ließ sich „misst wieder“ in dem Augenblick nicht weitergeben, etwa weil der LoxBerry überlastet war, blieb die Entwarnung aus und der nächste Ausfall ebenfalls. Jetzt versucht es das Plugin erneut, erst nach einer Minute, dann in wachsendem Abstand bis zu einer Viertelstunde.
+- **Ansagen und SignalBot:** Hat sich eine Störung schon erledigt, bevor die Meldung hinausgeht, wird sie nicht mehr gesendet. Was während einer laufenden Ansage dazukommt, geht gleich danach hinaus und bleibt nicht liegen. Tritt dieselbe Störung nach einer Entwarnung bald wieder ein und hält an, kommt die zweite Meldung, sobald die eingestellte Sperre („Dieselbe Meldung frühestens wieder nach“) vorbei ist; bisher blieb sie aus. Wird eine Meldung eingeschaltet, während die Störung schon besteht, kommt sie nach der üblichen Wartezeit einmal; bisher blieb sie aus. Wer die Ansage ausschaltet, während eine Meldung noch auf das Ende der Sperre wartet, bekommt sie über SignalBot, sofern das eingeschaltet ist.
+- **Healthcheck bei voller oder gesperrter Speicherkarte:** Lassen sich Daten- oder Konfigurationsordner des Plugins nicht beschreiben, nennt der Healthcheck das jetzt als Warnung.
+- **SignalBot ohne Broker:** Ist der MQTT-Broker gerade nicht erreichbar, holt das Plugin die Meldung nach, sobald er wieder da ist, auch die Entwarnung. Bisher ging sie verloren.
+
 ## Neu in 1.2.37
 
 - **Neu – Zustand im Healthcheck des LoxBerry:** Das Plugin meldet dem LoxBerry selbst, ob es arbeitet. Geprüft wird: Dienst, Alter der letzten gültigen Messung, Kalibrierung, Verbindung zum MQTT-Broker und MQTT-Gateway. Zu sehen ist das in LoxBerry unter *Healthcheck*.
